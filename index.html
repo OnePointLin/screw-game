@@ -410,6 +410,7 @@ const INTRO={easy:[0,0,0,1,1], hard:[0,0,1,1,2]};
 function tierFor(mode,i){
   if(i<5) return INTRO[mode][i];
   const r=mulberry(Math.imul(i+11,0x9E3779B1)^(mode==='easy'?0x3c6ef372:0x5be0cd19))();
+  if(i>=10) return r<.4?2:r<.75?3:4;   // 第 11 關起都是中等以上
   return r<.12?0:r<.36?1:r<.66?2:r<.88?3:4;
 }
 const LEVEL_CACHE={};
