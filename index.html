@@ -57,6 +57,9 @@
   .mode:active{transform:translateY(3px)}
   .mode.easy:active{box-shadow:0 2px 0 #6a9f4c}
   .mode.hard:active{box-shadow:0 2px 0 #c96a52}
+  .mode.hell{background:#7d6198;box-shadow:0 5px 0 #5c4575}
+  .mode.hell:active{box-shadow:0 2px 0 #5c4575}
+  @media (max-width:430px){ .modes{gap:8px} .mode{min-width:0;flex:1;padding:10px 6px 9px} .modes{width:100%;max-width:360px} .mode .mn{font-size:18px;letter-spacing:3px} }
   @media (max-height:700px){
     .rules{font-size:13px;line-height:1.65;padding:12px 14px;margin:10px 0 14px}
     h1{font-size:26px}
@@ -154,6 +157,7 @@
   <div class="modes">
     <button class="mode easy" id="goEasy"><span class="mn">簡單</span><span class="mp" id="progEasy"></span></button>
     <button class="mode hard" id="goHard"><span class="mn">困難</span><span class="mp" id="progHard"></span></button>
+    <button class="mode hell" id="goHell"><span class="mn">地獄</span><span class="mp" id="progHell"></span></button>
   </div>
 </section>
 
@@ -226,7 +230,7 @@
 const DEMO=false;
 /*CORE-START*/
 /* ===== 關卡產生（每個人產生出來的內容都一樣，產生時會確認一定解得開） ===== */
-const BW=320, BH=340, TRAY=5, LEVELS=5000;
+const BW=320, BH=340, TRAY=5, LEVELS=5000, SR=13.5;
 function mulberry(a){ return ()=>{ a|=0; a=a+0x6D2B79F5|0; let t=Math.imul(a^a>>>15,1|a); t=t+Math.imul(t^t>>>7,61|t)^t; return ((t^t>>>14)>>>0)/4294967296; }; }
 // 角度只用固定幾種，三角函數直接寫成數字，各家瀏覽器算出來才會完全一樣
 const TRIG={0:[1,0],90:[0,1],15:[.9659258262890683,.25881904510252074],'-15':[.9659258262890683,-.25881904510252074],
@@ -242,7 +246,7 @@ function coversPose(p,cx,cy,c,s,x,y){
   const lx=Math.abs(dx*c+dy*s), ly=Math.abs(-dx*s+dy*c);
   const r=plateR(p);
   const ix=Math.max(0,lx-(p.l/2-r)), iy=Math.max(0,ly-(p.w/2-r));
-  return ix*ix+iy*iy<=(r+4)*(r+4);
+  return ix*ix+iy*iy<(r+SR)*(r+SR);   // 木板碰到螺絲頭的任何一點，就算壓住
 }
 function screwPts(p){
   const loc=[];
@@ -253,20 +257,21 @@ function screwPts(p){
 }
 const BAR_ANG=[0,90,0,90,30,-30,45,-45,60,-60], SQ_ANG=[0,0,90,15,-15];
 function makeLevel(rnd,cfg){
-  for(let tries=0;tries<300;tries++){
+  for(let tries=0;tries<(cfg.tries||300);tries++){
     const plates=[], screws=[]; let fail=false;
-    for(let k=0;k<cfg.plates&&!fail;k++){
+    for(let k=0;(k<cfg.plates||screws.length%3)&&k<cfg.plates+4&&!fail;k++){
       let ok=false;
-      for(let t=0;t<120&&!ok;t++){
+      for(let t=0;t<(cfg.place||120)&&!ok;t++){
         let p;
         if(rnd()<cfg.rect){
           const big=rnd()<.5;
           p={kind:big?2:1, l:big?96+Math.floor(rnd()*31):76+Math.floor(rnd()*31), w:big?88+Math.floor(rnd()*21):60+Math.floor(rnd()*17), ang:SQ_ANG[Math.floor(rnd()*5)]};
-        }else p={kind:0, l:110+Math.floor(rnd()*121), w:38, ang:BAR_ANG[Math.floor(rnd()*10)]};
-        p.cx=30+Math.floor(rnd()*261); p.cy=30+Math.floor(rnd()*281);
+        }else p={kind:0, l:(cfg.minL||110)+Math.floor(rnd()*((cfg.maxL||230)-(cfg.minL||110)+1)), w:38, ang:BAR_ANG[Math.floor(rnd()*10)]};
+        const bh=cfg.bh||BH;
+        p.cx=30+Math.floor(rnd()*261); p.cy=30+Math.floor(rnd()*(bh-59));
         const pts=screwPts(p).map(([x,y])=>[Math.round(x),Math.round(y)]);
-        if(pts.some(([x,y])=>x<22||x>BW-22||y<22||y>BH-22)) continue;
-        if(pts.some(([x,y])=>screws.some(s=>(s.x-x)*(s.x-x)+(s.y-y)*(s.y-y)<32*32))) continue;
+        if(pts.some(([x,y])=>x<22||x>BW-22||y<22||y>bh-22)) continue;
+        if(pts.some(([x,y])=>screws.some(s=>(s.x-x)*(s.x-x)+(s.y-y)*(s.y-y)<(cfg.gap||32)*(cfg.gap||32)))) continue;
         let bad=false;
         for(let q=0;q<plates.length&&!bad;q++){
           const ss=screws.filter(s=>s.p===q);
@@ -316,7 +321,7 @@ function coveredBy(L,st,k,i){
 /* ----- 規則 ----- */
 function newState(mode,L){
   const st={removed:L.screws.map(()=>false), plateLeft:L.plates.map((_,k)=>L.screws.filter(s=>s.p===k).length), tray:[]};
-  if(mode==='hard'){ st.active=[{c:L.boxes[0],f:0}, L.boxes.length>1?{c:L.boxes[1],f:0}:null]; st.q=Math.min(2,L.boxes.length); }
+  if(mode!=='easy'){ st.active=[{c:L.boxes[0],f:0}, L.boxes.length>1?{c:L.boxes[1],f:0}:null]; st.q=Math.min(2,L.boxes.length); }
   else st.done=0;
   return st;
 }
@@ -335,11 +340,17 @@ function applyMove(mode,L,st,i){
     if(st.tray.filter(x=>x===c).length>=3){ let n=0; st.tray=st.tray.filter(x=>!(x===c&&n++<3)); st.done++; }
     return st.tray.length<TRAY;
   }
-  const slot=st.active.findIndex(b=>b&&b.c===c&&b.f<3);
+  const slot=pickBox(st,c);
   if(slot>=0) st.active[slot].f++;
   else{ st.tray.push(c); if(st.tray.length>=TRAY) return false; }
   settleHard(L,st);
   return true;
+}
+// 兩個工具箱同色時，放進已經有比較多螺絲的那一個
+function pickBox(st,c){
+  let best=-1;
+  st.active.forEach((b,k)=>{ if(b&&b.c===c&&b.f<3&&(best<0||b.f>st.active[best].f)) best=k; });
+  return best;
 }
 function settleHard(L,st){
   let changed=true;
@@ -356,7 +367,7 @@ function settleHard(L,st){
 function stKey(st){ return st.removed.map(b=>b?1:0).join('')+'|'+st.tray.slice().sort().join('')+(st.active?'|'+st.q+'|'+st.active.map(b=>b?b.c+':'+b.f:'-').join(','):''); }
 function solveLevel(mode,L,limit){
   const seen=new Set(), n=L.screws.length, path=[]; let nodes=0;
-  function goodness(st,i){ const c=L.screws[i].c; if(mode==='hard') return st.active.some(b=>b&&b.c===c&&b.f<3)?2:0; return st.tray.filter(x=>x===c).length; }
+  function goodness(st,i){ const c=L.screws[i].c; if(mode!=='easy') return st.active.some(b=>b&&b.c===c&&b.f<3)?2:0; return st.tray.filter(x=>x===c).length; }
   function dfs(st){
     if(st.removed.every(x=>x)) return true;
     if(++nodes>limit) throw 0;
@@ -381,7 +392,7 @@ function playRate(mode,L,runs,rnd){
     const st=newState(mode,L); let ok=true;
     while(ok&&!st.removed.every(x=>x)){
       const free=[]; for(let i=0;i<n;i++) if(freeOf(L,st,i)) free.push(i);
-      const good=free.filter(i=>{ const c=L.screws[i].c; return mode==='hard'?st.active.some(b=>b&&b.c===c&&b.f<3):st.tray.includes(c); });
+      const good=free.filter(i=>{ const c=L.screws[i].c; return mode!=='easy'?st.active.some(b=>b&&b.c===c&&b.f<3):st.tray.includes(c); });
       const pick=good.length&&rnd()<.75?good[Math.floor(rnd()*good.length)]:free[Math.floor(rnd()*free.length)];
       ok=applyMove(mode,L,st,pick);
     }
@@ -404,12 +415,20 @@ const TIER_CFG={
     {plates:9, colors:5, rect:.22, avoid:.75,max:27, rate:[.12,.55]},
     {plates:11,colors:5, rect:.22, avoid:.7, max:33, rate:[.03,.3]},
     {plates:13,colors:5, rect:.22, avoid:.7, max:36, rate:[0,.15]}
+  ],
+  hell:[
+    {plates:25,colors:5, rect:.08, avoid:.5, max:69, gap:29, minL:90, maxL:190, place:2000, tries:30, bh:460, rate:[0,.5]},
+    {plates:25,colors:5, rect:.08, avoid:.5, max:69, gap:29, minL:90, maxL:190, place:2000, tries:30, bh:460, rate:[0,.5]},
+    {plates:26,colors:5, rect:.08, avoid:.5, max:69, gap:29, minL:90, maxL:190, place:2000, tries:30, bh:460, rate:[0,.35]},
+    {plates:27,colors:5, rect:.08, avoid:.5, max:69, gap:29, minL:90, maxL:190, place:2000, tries:30, bh:460, rate:[0,.2]},
+    {plates:28,colors:5, rect:.08, avoid:.5, max:69, gap:29, minL:90, maxL:190, place:2000, tries:30, bh:460, rate:[0,.1]}
   ]
 };
-const INTRO={easy:[0,0,0,1,1], hard:[0,0,1,1,2]};
+const INTRO={easy:[0,0,0,1,1], hard:[0,0,1,1,2], hell:[2,2,3,3,4]};
+const SALT={easy:[0x3c6ef372,0x27d4eb2f], hard:[0x5be0cd19,0x165667b1], hell:[0x1f83d9ab,0x6a09e667]};
 function tierFor(mode,i){
   if(i<5) return INTRO[mode][i];
-  const r=mulberry(Math.imul(i+11,0x9E3779B1)^(mode==='easy'?0x3c6ef372:0x5be0cd19))();
+  const r=mulberry(Math.imul(i+11,0x9E3779B1)^SALT[mode][0])();
   if(i>=10) return r<.4?2:r<.75?3:4;   // 第 11 關起都是中等以上
   return r<.12?0:r<.36?1:r<.66?2:r<.88?3:4;
 }
@@ -417,11 +436,11 @@ const LEVEL_CACHE={};
 function getLevel(mode,i){
   const ck=mode+i; if(LEVEL_CACHE[ck]) return LEVEL_CACHE[ck];
   const tier=tierFor(mode,i);
-  const rnd=mulberry(Math.imul(i+1,0x85EBCA6B)^(mode==='easy'?0x27d4eb2f:0x165667b1));
+  const rnd=mulberry(Math.imul(i+1,0x85EBCA6B)^SALT[mode][1]);
   let best=null, bestD=1e9;
   for(let a=0;a<40;a++){
     // 試太多次還找不到，就把板子減少一點（一樣是固定的結果）
-    const base=TIER_CFG[mode][tier], cfg=Object.assign({},base,{plates:Math.max(3,base.plates-Math.floor(a/14))});
+    const base=TIER_CFG[mode][tier], cfg=Object.assign({},base,{plates:Math.max(mode==='hell'?25:3,base.plates-Math.floor(a/14))});
     const L=makeLevel(rnd,cfg); if(!L) continue;
     prepLevel(L);
     const path=solveLevel(mode,L,6000);
@@ -440,13 +459,14 @@ function getLevel(mode,i){
 const TOTAL=LEVELS;
 const $=id=>document.getElementById(id);
 const NS='http://www.w3.org/2000/svg';
-const MODE_NAME={easy:'簡單模式',hard:'困難模式'};
+const MODE_NAME={easy:'簡單模式',hard:'困難模式',hell:'地獄模式'};
+const CERT={easy:['螺絲達人證書','ROSE GOLD SCREW EXPERT','達人'],hard:['螺絲大師證書','ROSE GOLD SCREW MASTER','大師'],hell:['螺絲傳說證書','ROSE GOLD SCREW LEGEND','傳說']};
 
 /* ---------- 存檔（兩種模式各自記錄） ---------- */
 const KEY_CLEAR='screw-cleared-';
 function lsGet(k,d){ if(DEMO) return d; try{ const v=localStorage.getItem(k); return v==null?d:JSON.parse(v); }catch(e){ return d; } }
 function lsSet(k,v){ if(DEMO) return; try{ localStorage.setItem(k,JSON.stringify(v)); }catch(e){} }
-const CLR={easy:DEMO?TOTAL:Math.min(TOTAL,lsGet(KEY_CLEAR+'easy',0)|0), hard:DEMO?TOTAL:Math.min(TOTAL,lsGet(KEY_CLEAR+'hard',0)|0)};
+const CLR={easy:DEMO?TOTAL:Math.min(TOTAL,lsGet(KEY_CLEAR+'easy',0)|0), hard:DEMO?TOTAL:Math.min(TOTAL,lsGet(KEY_CLEAR+'hard',0)|0), hell:DEMO?TOTAL:Math.min(TOTAL,lsGet(KEY_CLEAR+'hell',0)|0)};
 let MODE='easy', cleared=CLR.easy;
 function setMode(m){ MODE=m; cleared=CLR[m]; }
 
@@ -499,7 +519,9 @@ function wrenchSVG(x,y,s,rot,col='#b9bfcc'){
     <path d="M-11 -14 A12 12 0 1 0 11 -14 L6 -14 L6 -6 L-6 -6 L-6 -14Z" fill="${col}" transform="translate(0 2)"/></g>`;
 }
 
-/* ---------- 遊戲板配置（viewBox 340 x 512） ---------- */
+/* ---------- 遊戲板配置（viewBox 340 x 512，地獄模式底板加高到 460，整體 632） ---------- */
+function boardH(){ return MODE==='hell'?460:340; }
+function stageH(){ return 166+boardH()+6; }
 const BOX_X=[22,178], BOX_Y=12, BOX_W=140;
 const TRAY_Y=129, BOARD_X=10, BOARD_Y=166;
 function trayPos(j){ return [170+(j-2)*54, TRAY_Y]; }
@@ -533,12 +555,13 @@ function buildStage(){
   s+=`<text id="leftText" x="170" y="${BOX_Y+84}" text-anchor="middle" font-size="11" font-weight="bold" fill="#b59a84"></text>`;
   // 木板
   s+=`<g transform="translate(${BOARD_X} ${BOARD_Y})">
-    <rect x="0" y="4" width="320" height="340" rx="22" fill="#c99a62"/>
-    <rect x="0" y="0" width="320" height="340" rx="22" fill="#efd2a6"/>
-    <rect x="0" y="0" width="320" height="340" rx="22" fill="url(#peg)"/>
-    <rect x="3" y="3" width="314" height="334" rx="20" fill="none" stroke="#f8e6c8" stroke-width="3"/>
+    <rect x="0" y="4" width="320" height="${boardH()}" rx="22" fill="#c99a62"/>
+    <rect x="0" y="0" width="320" height="${boardH()}" rx="22" fill="#efd2a6"/>
+    <rect x="0" y="0" width="320" height="${boardH()}" rx="22" fill="url(#peg)"/>
+    <rect x="3" y="3" width="314" height="${boardH()-6}" rx="20" fill="none" stroke="#f8e6c8" stroke-width="3"/>
     <g id="gBoard"></g></g>`;
   s+=`<g id="gBox0"></g><g id="gBox1"></g><g id="gFly"></g>`;
+  stage.setAttribute('viewBox',`0 0 340 ${stageH()}`);
   stage.innerHTML=s;
   const gb=$('gBoard');
   L.plates.forEach((p,k)=>{
@@ -704,7 +727,7 @@ async function tapEasy(i,my){
 }
 async function tapHard(i,my){
   const sc=L.screws[i];
-  const slot=st.active.findIndex(b=>b&&b.c===sc.c&&b.f<3);
+  const slot=pickBox(st,sc.c);
   let to;
   st.removed[i]=true; st.plateLeft[sc.p]--;
   if(slot>=0){ to=socketPos(slot,st.active[slot].f); st.active[slot].f++; }
@@ -755,9 +778,10 @@ function win(){
   const progressed = cur===cleared && cleared<TOTAL;
   if(progressed){ cleared++; CLR[MODE]=cleared; lsSet(KEY_CLEAR+MODE,cleared); }
   const last=cur===TOTAL-1;
+  if(!last){ const m=MODE,n=cur+1; setTimeout(()=>getLevel(m,n),1200); }
   setTimeout(()=>{
     if(!solved) return;
-    $('winText').textContent = last ? `${MODE_NAME[MODE]}全部完成了，你是螺絲${MODE==='easy'?'達人':'大師'}！` : '螺絲都收進工具箱裡了';
+    $('winText').textContent = last ? `${MODE_NAME[MODE]}全部完成了，你是螺絲${CERT[MODE][2]}！` : '螺絲都收進工具箱裡了';
     $('winNext').style.display=last?'none':'';
     $('winCert').style.display=(last&&cleared>=TOTAL)?'':'none';
     $('winModal').classList.add('on');
@@ -925,6 +949,7 @@ function buildMap(){
   updateCertBtns();
   scrollToNow(false);
   updateChunks();
+  { const m=MODE,n=Math.min(cleared,TOTAL-1); setTimeout(()=>getLevel(m,n),400); }
 }
 $('mapScroll').addEventListener('scroll',()=>{ if(!mapRAF) mapRAF=requestAnimationFrame(updateChunks); },{passive:true});
 $('mapWorld').addEventListener('click',e=>{
@@ -949,6 +974,7 @@ function updateCertBtns(){
 function updateTitle(){
   $('progEasy').textContent = CLR.easy>=TOTAL?'全部完成':`已過 ${CLR.easy} 關`;
   $('progHard').textContent = CLR.hard>=TOTAL?'全部完成':`已過 ${CLR.hard} 關`;
+  $('progHell').textContent = CLR.hell>=TOTAL?'全部完成':`已過 ${CLR.hell} 關`;
 }
 function showCert(){
   $('certTop').innerHTML=`<svg viewBox="0 0 96 64">
@@ -957,9 +983,9 @@ function showCert(){
     <circle cx="48" cy="30" r="19" fill="none" stroke="#fff" stroke-width="2" stroke-dasharray="3 4"/>
     ${wrenchSVG(48,32,.62,40,'#fff')}
     <g transform="translate(48 30)">${screwHead(0,9)}</g></svg>`;
-  const easy=MODE==='easy', title=easy?'螺絲達人證書':'螺絲大師證書';
+  const title=CERT[MODE][0];
   $('certT1').textContent=title;
-  $('certT2').textContent=easy?'ROSE GOLD SCREW EXPERT':'ROSE GOLD SCREW MASTER';
+  $('certT2').textContent=CERT[MODE][1];
   $('certText').innerHTML=`在玫瑰金螺絲工坊的<b>${MODE_NAME[MODE]}</b>，<br>完成了全部 <b>${TOTAL}</b> 關，<br>每一顆螺絲都收進了工具箱，<br>特此頒發${title}。`;
   $('certAni').innerHTML=[0,1,2,3,4].map(c=>`<svg viewBox="-17 -17 34 34">${screwHead(c,14)}</svg>`).join('');
   $('certDate').textContent=certDate();
@@ -1023,9 +1049,10 @@ function fitScreen(){
   const cs=getComputedStyle(root);
   const safe=(parseFloat(cs.getPropertyValue('--safe-t'))||0)+(parseFloat(cs.getPropertyValue('--safe-b'))||0);
   const availH=h-safe-10-12-54-36-10, availW=Math.min(w,460)-16;
-  const k=Math.max(.5,Math.min(1.1, availW/340, availH/512));
+  const SHh=stageH();
+  const k=Math.max(.5,Math.min(1.1, availW/340, availH/SHh));
   root.style.setProperty('--gw', Math.floor(340*k)+'px');
-  root.style.setProperty('--gh', Math.floor(512*k)+'px');
+  root.style.setProperty('--gh', Math.floor(SHh*k)+'px');
   window.scrollTo(0,0);
 }
 fitScreen();
@@ -1053,6 +1080,7 @@ function show(id){ document.querySelectorAll('.screen').forEach(s=>s.classList.t
 function goTitle(){ token++; updateTitle(); show('sTitle'); }
 $('goEasy').onclick=()=>{ setMode('easy'); buildMap(); };
 $('goHard').onclick=()=>{ setMode('hard'); buildMap(); };
+$('goHell').onclick=()=>{ setMode('hell'); buildMap(); };
 $('mapHome').onclick=goTitle;
 $('mapCert').onclick=showCert;
 $('certMap').onclick=buildMap;
