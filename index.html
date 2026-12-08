@@ -144,6 +144,8 @@
   .cdate b{color:var(--ink);font-size:14px}
   .seal{width:80px;height:80px;transform:rotate(-12deg)}
   .certtools{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:22px}
+  .ver{position:absolute;left:0;right:0;bottom:calc(var(--safe-b) + 8px);text-align:center;font-size:11px;color:#c4ad98;letter-spacing:1px;pointer-events:none}
+  body.demo .ver{bottom:calc(var(--safe-b) + 36px)}
   .demotag{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--safe-b) + 6px);z-index:90;background:#6b4a3a;color:#fff;font-size:12px;font-weight:bold;letter-spacing:2px;padding:3px 10px;border-radius:999px;pointer-events:none;opacity:.8}
 </style>
 </head>
@@ -154,6 +156,7 @@
   <svg class="hero" id="heroArt" viewBox="0 0 300 210"></svg>
   <h1>玫瑰金螺絲工坊</h1>
   <p class="sub" style="margin-bottom:26px">把木板上的螺絲一顆一顆轉下來吧！</p>
+  <div class="ver">v2026.12.08 09:21</div>
   <div class="modes">
     <button class="mode easy" id="goEasy"><span class="mn">簡單</span><span class="mp" id="progEasy"></span></button>
     <button class="mode hard" id="goHard"><span class="mn">困難</span><span class="mp" id="progHard"></span></button>
@@ -537,6 +540,8 @@ function startLevel(i){
   token++;
   cur=i; L=getLevel(MODE,i); busy=false; solved=false; over=false;
   st=newState(MODE,L);
+  vq=Promise.resolve();
+  vis={box: st.active? st.active.map(b=>b?{c:b.c,f:0}:null):[], q: st.q, tray:[], easy:{f:0,cols:[]}, done:0};
   $('lvName').textContent=`第 ${i+1} 關`;
   $('diff').innerHTML=diffBadge(L.tier);
   setTip(i===0?'點一下螺絲，把它轉下來': MODE==='easy'?'同顏色湊滿 3 個就會收進工具箱':'把螺絲收進同顏色的工具箱');
@@ -571,23 +576,28 @@ function buildStage(){
     L.screws.forEach((sc,i)=>{ if(sc.p===k) h+=`<g class="screw" id="s${i}" data-i="${i}" transform="translate(${sc.x} ${sc.y})"><g class="sh">${screwHead(sc.c)}</g><circle r="19" fill="transparent"/></g>`; });
     g.innerHTML=`<g id="pw${k}">${h}</g>`; gb.appendChild(g);
   });
-  if(MODE==='easy'){ easyBox={f:0,cols:[]}; renderBox(0); $('gBox1').innerHTML=''; }
+  if(MODE==='easy'){ renderBox(0); $('gBox1').innerHTML=''; }
   else{ renderBox(0); renderBox(1); }
   renderTray();
 }
+/* 畫面上看到的狀態（vis）和實際規則（st）分開：
+   點螺絲時規則立刻算好，動畫排隊慢慢播，所以換工具箱的時候也能繼續點 */
+let vis=null, vq=Promise.resolve();
+function enqueue(fn){ const my=token; vq=vq.then(()=>my===token?fn():undefined).catch(()=>{}); return vq; }
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 /* 簡單模式：中間一個工具箱，裝滿 3 顆就換下一個 */
-let easyBox={f:0,cols:[]};
 const EASY_X=100;
 function boxX(k){ return MODE==='easy'?EASY_X:BOX_X[k]; }
 function socketPos(k,j){ return [boxX(k)+BOX_W/2+(j-1)*40, BOX_Y+41]; }
+function emptyBox(k){ return `<rect x="${boxX(k)}" y="${BOX_Y+8}" width="${BOX_W}" height="62" rx="16" fill="none" stroke="#e3d3c0" stroke-width="3" stroke-dasharray="7 7"/>`; }
 function boxInner(k){
   let b, main, dark, light;
   if(MODE==='easy'){
-    if(st.done>=nBoxes()&&easyBox.f===0) return `<rect x="${boxX(0)}" y="${BOX_Y+8}" width="${BOX_W}" height="62" rx="16" fill="none" stroke="#e3d3c0" stroke-width="3" stroke-dasharray="7 7"/>`;
-    b=easyBox; main='#c9a27a'; dark='#9f7a55'; light='#f1e3d0';
+    if(vis.done>=nBoxes()&&vis.easy.f===0) return emptyBox(0);
+    b=vis.easy; main='#c9a27a'; dark='#9f7a55'; light='#f1e3d0';
   }else{
-    b=st.active[k];
-    if(!b) return `<rect x="${BOX_X[k]}" y="${BOX_Y+8}" width="${BOX_W}" height="62" rx="16" fill="none" stroke="#e3d3c0" stroke-width="3" stroke-dasharray="7 7"/>`;
+    b=vis.box[k];
+    if(!b) return emptyBox(k);
     main=SC[b.c]; dark=SCD[b.c]; light=SCL[b.c];
   }
   const x=boxX(k), y=BOX_Y;
@@ -604,11 +614,11 @@ function boxInner(k){
 }
 function renderBox(k){ const g=$('gBox'+k); g.setAttribute('transform',''); g.style.opacity=1; g.innerHTML=boxInner(k); updateLeft(); }
 function updateLeft(){
-  if(MODE==='easy'){ const n=nBoxes()-st.done; $('leftText').textContent= n>0?`還要裝滿 ${n} 個工具箱`:''; return; }
-  const n=L.boxes.length-st.q; $('leftText').textContent= n>0?`後面還有 ${n} 個工具箱`:'這是最後的工具箱了';
+  if(MODE==='easy'){ const n=nBoxes()-vis.done; $('leftText').textContent= n>0?`還要裝滿 ${n} 個工具箱`:''; return; }
+  const n=L.boxes.length-vis.q; $('leftText').textContent= n>0?`後面還有 ${n} 個工具箱`:'這是最後的工具箱了';
 }
 function renderTray(){
-  $('gTray').innerHTML=st.tray.map((c,j)=>{ const [x,y]=trayPos(j); return `<g transform="translate(${x} ${y})">${screwHead(c,12)}</g>`; }).join('');
+  $('gTray').innerHTML=vis.tray.map((c,j)=>{ const [x,y]=trayPos(j); return `<g transform="translate(${x} ${y})">${screwHead(c,12)}</g>`; }).join('');
 }
 
 /* ---------- 動畫 ---------- */
@@ -664,12 +674,13 @@ function swingPlate(k){
 }
 async function boxOut(k){ const g=$('gBox'+k); await tween(260,p=>{ g.setAttribute('transform',`translate(0 ${-easeIn(p)*110})`); g.style.opacity=1-p; }); }
 async function boxIn(k){ const g=$('gBox'+k); await tween(280,p=>{ g.setAttribute('transform',`translate(0 ${-(1-easeOut(p))*110})`); }); }
-// 暫存盤裡的某幾顆飛進工具箱
+async function boxInFrom(k){ const g=$('gBox'+k); g.setAttribute('transform','translate(0 -110)'); await boxIn(k); }
+// 暫存盤裡的某幾顆飛進工具箱（畫面上的）
 async function trayToBox(k,idxs,startF,color){
   const flights=idxs.map((t,j)=>{ const from=trayPos(t), to=socketPos(k,startF+j); return {fl:makeFlyer(color,from[0],from[1]),from,to}; });
-  st.tray=st.tray.filter((_,t)=>!idxs.includes(t));
+  vis.tray=vis.tray.filter((_,t)=>!idxs.includes(t));
   renderTray();
-  await Promise.all(flights.map((f,j)=>new Promise(r=>setTimeout(r,j*70)).then(()=>flyTo(f.fl,f.from,f.to,280,30))));
+  await Promise.all(flights.map((f,j)=>sleep(j*70).then(()=>flyTo(f.fl,f.from,f.to,280,30))));
   flights.forEach(f=>f.fl.remove());
 }
 
@@ -701,45 +712,60 @@ async function tapScrew(i){
   }
   busy=true;
   const my=token;
-  if(MODE==='easy') await tapEasy(i,my); else await tapHard(i,my);
-  if(my!==token) return;
-  busy=false;
+  const res = MODE==='easy' ? stepEasy(i) : stepHard(i);   // 規則立刻算好
+  const sc=L.screws[i];
+  const {fl,from}=await unscrewAnim(i); if(my!==token) return;
+  const flight=flyTo(fl,from,res.to,300,40);
+  // 落地與後續動畫排隊播放
+  enqueue(async()=>{ await flight; fl.remove(); res.land(); });
+  res.after.forEach(fn=>enqueue(fn));
+  await flight; if(my!==token) return;
+  busy=false;   // 螺絲一落地就能點下一顆，不用等工具箱換好
+  if(res.lost) over=true;
   afterMove();
 }
-async function tapEasy(i,my){
+// 簡單模式：一律先進暫存盤，同色湊滿 3 顆收進工具箱
+function stepEasy(i){
   const sc=L.screws[i], c=sc.c;
   st.removed[i]=true; st.plateLeft[sc.p]--;
-  const to=trayPos(st.tray.length); st.tray.push(c);
-  const {fl,from}=await unscrewAnim(i); if(my!==token) return;
-  await flyTo(fl,from,to,300,40); if(my!==token) return;
-  fl.remove(); renderTray();
+  st.tray.push(c);
+  const to=trayPos(st.tray.length-1);
   const idxs=[]; st.tray.forEach((x,t)=>{ if(x===c&&idxs.length<3) idxs.push(t); });
+  const after=[]; let lost=false;
   if(idxs.length===3){
-    setTip('湊滿 3 個，收進工具箱了','good');
-    await trayToBox(0,idxs,0,c); if(my!==token) return;
-    easyBox={f:3,cols:[c,c,c]}; st.done++;
-    renderBox(0);
-    await new Promise(r=>setTimeout(r,120)); if(my!==token) return;
-    await boxOut(0); if(my!==token) return;
-    easyBox={f:0,cols:[]}; renderBox(0);
-    if(st.done<nBoxes()){ await boxIn(0); if(my!==token) return; }
-  }else if(st.tray.length>=TRAY){ over=true; }
+    st.tray=st.tray.filter((_,t)=>!idxs.includes(t)); st.done++;
+    after.push(async()=>{
+      setTip('湊滿 3 個，收進工具箱了','good');
+      await trayToBox(0,idxs,0,c);
+      vis.easy={f:3,cols:[c,c,c]}; vis.done++; renderBox(0);
+      await sleep(120);
+      await boxOut(0);
+      vis.easy={f:0,cols:[]}; renderBox(0);
+      if(vis.done<nBoxes()) await boxInFrom(0);
+    });
+  }else if(st.tray.length>=TRAY) lost=true;
+  return {to, lost, after, land:()=>{ vis.tray.push(c); renderTray(); }};
 }
-async function tapHard(i,my){
-  const sc=L.screws[i];
-  const slot=pickBox(st,sc.c);
-  let to;
+// 困難/地獄：進指定顏色的工具箱，沒有就進暫存盤
+function stepHard(i){
+  const sc=L.screws[i], c=sc.c;
+  const slot=pickBox(st,c);
   st.removed[i]=true; st.plateLeft[sc.p]--;
-  if(slot>=0){ to=socketPos(slot,st.active[slot].f); st.active[slot].f++; }
-  else{ st.tray.push(sc.c); to=trayPos(st.tray.length-1); }
-  const {fl,from}=await unscrewAnim(i); if(my!==token) return;
-  await flyTo(fl,from,to,300,40); if(my!==token) return;
-  fl.remove();
-  if(slot>=0) renderBox(slot); else renderTray();
-  if(st.tray.length>=TRAY){ over=true; return; }
-  await resolveBoxes(my);
+  let to, land, lost=false;
+  if(slot>=0){
+    to=socketPos(slot,st.active[slot].f); st.active[slot].f++;
+    land=()=>{ vis.box[slot].f++; renderBox(slot); };
+  }else{
+    st.tray.push(c); to=trayPos(st.tray.length-1);
+    land=()=>{ vis.tray.push(c); renderTray(); };
+    if(st.tray.length>=TRAY) lost=true;
+  }
+  const after=lost?[]:settleWithAnim();
+  return {to, lost, after, land};
 }
-async function resolveBoxes(my){
+// 跟 settleHard 一樣的規則，同時記下要播的動畫
+function settleWithAnim(){
+  const after=[];
   let changed=true;
   while(changed){
     changed=false;
@@ -747,10 +773,13 @@ async function resolveBoxes(my){
       const b=st.active[k];
       if(b&&b.f===3){
         changed=true;
-        await boxOut(k); if(my!==token) return;
         st.active[k]= st.q<L.boxes.length ? {c:L.boxes[st.q++],f:0} : null;
-        renderBox(k);
-        if(st.active[k]){ await boxIn(k); if(my!==token) return; }
+        const nb=st.active[k]?{c:st.active[k].c,f:0}:null, q=st.q;
+        after.push(async()=>{
+          await boxOut(k);
+          vis.box[k]=nb; vis.q=q; renderBox(k);
+          if(nb) await boxInFrom(k);
+        });
       }
       const nb=st.active[k];
       if(nb&&nb.f<3){
@@ -758,13 +787,15 @@ async function resolveBoxes(my){
         for(let t=0;t<st.tray.length&&nb.f+idxs.length<3;t++) if(st.tray[t]===nb.c) idxs.push(t);
         if(idxs.length){
           changed=true;
-          await trayToBox(k,idxs,nb.f,nb.c); if(my!==token) return;
-          nb.f+=idxs.length;
-          renderBox(k);
+          const startF=nb.f, c=nb.c, n=idxs.length;
+          st.tray=st.tray.filter((_,t)=>!idxs.includes(t));
+          nb.f+=n;
+          after.push(async()=>{ await trayToBox(k,idxs,startF,c); vis.box[k].f+=n; renderBox(k); });
         }
       }
     }
   }
+  return after;
 }
 function afterMove(){
   if(over){ fail(); return; }
@@ -774,23 +805,25 @@ function afterMove(){
 }
 function win(){
   solved=true;
-  setTip('全部拆完了！','good');
+  const my=token;
   const progressed = cur===cleared && cleared<TOTAL;
   if(progressed){ cleared++; CLR[MODE]=cleared; lsSet(KEY_CLEAR+MODE,cleared); }
   const last=cur===TOTAL-1;
-  if(!last){ const m=MODE,n=cur+1; setTimeout(()=>getLevel(m,n),1200); }
-  setTimeout(()=>{
-    if(!solved) return;
+  if(!last){ const m=MODE,n=cur+1; setTimeout(()=>getLevel(m,n),1800); }
+  enqueue(()=>sleep(350)).then(()=>{
+    if(my!==token||!solved) return;
+    setTip('全部拆完了！','good');
     $('winText').textContent = last ? `${MODE_NAME[MODE]}全部完成了，你是螺絲${CERT[MODE][2]}！` : '螺絲都收進工具箱裡了';
     $('winNext').style.display=last?'none':'';
     $('winCert').style.display=(last&&cleared>=TOTAL)?'':'none';
     $('winModal').classList.add('on');
-  },650);
+  });
 }
 function fail(){
+  const my=token;
   setTip('暫存盤滿了','bad');
   $('failText').textContent = MODE==='easy' ? '暫存盤放滿 5 個還湊不成 3 個，再試一次吧' : '暫存盤放滿了，再試一次吧';
-  setTimeout(()=>{ if(over) $('failModal').classList.add('on'); },600);
+  enqueue(()=>sleep(450)).then(()=>{ if(my===token&&over) $('failModal').classList.add('on'); });
 }
 
 /* ---------- 地圖 ---------- */
@@ -1098,7 +1131,7 @@ $('heroArt').innerHTML=heroArt();
 $('winArt').innerHTML=winArt();
 $('failArt').innerHTML=failArt();
 updateTitle();
-if(DEMO) document.body.insertAdjacentHTML('beforeend','<div class="demotag">DEMO</div>');
+if(DEMO){ document.body.classList.add('demo'); document.body.insertAdjacentHTML('beforeend','<div class="demotag">DEMO</div>'); }
 </script>
 <script data-goatcounter="https://onepoint.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 </body>
