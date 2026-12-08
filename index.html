@@ -98,7 +98,11 @@
 
   /* 遊戲 */
   #sGame{justify-content:flex-start;padding-top:calc(var(--safe-t) + 10px)}
-  .topbar{width:100%;max-width:420px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex:none}
+  .topbar{width:100%;max-width:420px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:6px;flex:none}
+  .lgrp{display:flex;justify-content:flex-start}
+  .rgrp{display:flex;align-items:center;justify-content:flex-end;gap:6px}
+  .topbar .btn.small{padding:8px 13px;white-space:nowrap}
+  .btn{white-space:nowrap}
   .lvbox{display:flex;flex-direction:column;align-items:center;gap:3px}
   .lvname{font-size:22px;font-weight:bold;letter-spacing:2px;color:#d9735a;line-height:1.1}
   .diff{display:flex;align-items:center;gap:7px;background:#fff;border:2px solid var(--line);border-radius:999px;padding:1px 12px}
@@ -146,6 +150,12 @@
   .certtools{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:22px}
   .ver{position:absolute;left:0;right:0;bottom:calc(var(--safe-b) + 8px);text-align:center;font-size:11px;color:#c4ad98;letter-spacing:1px;pointer-events:none}
   body.demo .ver{bottom:calc(var(--safe-b) + 36px)}
+  .sndbtn{position:absolute;right:14px;top:calc(var(--safe-t) + 12px);width:44px;height:44px;border-radius:50%;border:2px solid var(--line);background:#fff;box-shadow:0 4px 0 var(--line);display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
+  .sndbtn svg{width:24px;height:24px;display:block}
+  .sndbtn.inl{position:static;width:38px;height:38px;flex:none}
+  .sndbtn.inl svg{width:21px;height:21px}
+  .sndrow{display:flex;align-items:center;justify-content:space-between;background:#fff;border:2px solid var(--line);border-radius:18px;padding:8px 10px 8px 18px;margin:10px 0;font-weight:bold;font-size:16px}
+  .sndrow .btn{min-width:70px}
   .demotag{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--safe-b) + 6px);z-index:90;background:#6b4a3a;color:#fff;font-size:12px;font-weight:bold;letter-spacing:2px;padding:3px 10px;border-radius:999px;pointer-events:none;opacity:.8}
 </style>
 </head>
@@ -153,10 +163,11 @@
 
 <!-- 首頁 -->
 <section class="screen on" id="sTitle">
+  <button class="sndbtn" aria-label="聲音"></button>
   <svg class="hero" id="heroArt" viewBox="0 0 300 210"></svg>
   <h1>玫瑰金螺絲工坊</h1>
   <p class="sub" style="margin-bottom:26px">把木板上的螺絲一顆一顆轉下來吧！</p>
-  <div class="ver">v2026.12.08 09:21</div>
+  <div class="ver">v2026.12.08 19:34</div>
   <div class="modes">
     <button class="mode easy" id="goEasy"><span class="mn">簡單</span><span class="mp" id="progEasy"></span></button>
     <button class="mode hard" id="goHard"><span class="mn">困難</span><span class="mp" id="progHard"></span></button>
@@ -169,7 +180,7 @@
   <div class="mapscroll" id="mapScroll"><div class="mapworld" id="mapWorld"></div></div>
   <div class="maptop">
     <div class="mtitle"><div class="t1" id="mapTitle">螺絲小路</div><div class="t2" id="mapProg"></div></div>
-    <button class="btn gold small" id="mapCert" style="display:none">證書</button>
+    <div class="rgrp"><button class="btn gold small" id="mapCert" style="display:none">證書</button><button class="sndbtn inl" aria-label="聲音"></button></div>
   </div>
   <div class="mapbot">
     <button class="btn ghost small" id="mapHome">回首頁</button>
@@ -180,9 +191,9 @@
 <!-- 遊戲 -->
 <section class="screen" id="sGame">
   <div class="topbar">
-    <button class="btn ghost small" id="backMap">地圖</button>
+    <div class="lgrp"><button class="btn ghost small" id="backMap">地圖</button></div>
     <div class="lvbox"><div class="lvname" id="lvName">第 1 關</div><div class="diff" id="diff"></div></div>
-    <button class="btn ghost small" id="resetBtn">重來</button>
+    <div class="rgrp"><button class="sndbtn inl" aria-label="聲音"></button><button class="btn ghost small" id="resetBtn">重來</button></div>
   </div>
   <div class="tip" id="tip"></div>
   <div class="stagewrap"><svg id="stage" viewBox="0 0 340 512"></svg></div>
@@ -215,6 +226,14 @@
       <button class="btn" id="winNext">下一關</button>
       <button class="btn gold" id="winCert" style="display:none">領取證書</button>
     </div>
+  </div>
+</div>
+<div class="modal" id="sndModal">
+  <div class="panel">
+    <h2>聲音</h2>
+    <div class="sndrow"><span>背景音樂</span><button class="btn small" id="sndMusic">開</button></div>
+    <div class="sndrow"><span>音效</span><button class="btn small" id="sndSfx">開</button></div>
+    <div class="row" style="margin-top:14px"><button class="btn ghost small" id="sndClose">好了</button></div>
   </div>
 </div>
 <div class="modal" id="failModal">
@@ -522,6 +541,88 @@ function wrenchSVG(x,y,s,rot,col='#b9bfcc'){
     <path d="M-11 -14 A12 12 0 1 0 11 -14 L6 -14 L6 -6 L-6 -6 L-6 -14Z" fill="${col}" transform="translate(0 2)"/></g>`;
 }
 
+
+/* ---------- 聲音（全部用程式合成，不用外部檔案） ---------- */
+const SND=(()=>{ try{ return Object.assign({music:true,sfx:true},JSON.parse(localStorage.getItem('screw-sound')||'{}')); }catch(e){ return {music:true,sfx:true}; } })();
+function saveSnd(){ try{ localStorage.setItem('screw-sound',JSON.stringify(SND)); }catch(e){} }
+let AC=null, master, musG, sfxG, noiseBuf, musTimer=0, musStep=0, musNext=0;
+// iPhone 靜音模式下也能播網頁音樂
+try{ if(navigator.audioSession) navigator.audioSession.type='playback'; }catch(e){}
+let unlocked=false;
+function unlockAudio(){
+  if(!AC||unlocked) return;
+  try{ const b=AC.createBuffer(1,1,22050), s=AC.createBufferSource(); s.buffer=b; s.connect(AC.destination); s.start(0); unlocked=true; }catch(e){}
+}
+function ac(){
+  if(!AC){
+    try{
+      AC=new (window.AudioContext||window.webkitAudioContext)();
+      master=AC.createGain(); master.gain.value=.9; master.connect(AC.destination);
+      musG=AC.createGain(); musG.gain.value=SND.music?.42:0; musG.connect(master);
+      sfxG=AC.createGain(); sfxG.gain.value=SND.sfx?.9:0; sfxG.connect(master);
+      noiseBuf=AC.createBuffer(1,AC.sampleRate*.5,AC.sampleRate);
+      const d=noiseBuf.getChannelData(0); for(let i=0;i<d.length;i++) d[i]=Math.random()*2-1;
+    }catch(e){ AC=null; }
+  }
+  if(AC&&AC.state==='suspended'&&!document.hidden) AC.resume().catch(()=>{});
+}
+const mf=m=>440*Math.pow(2,(m-69)/12);
+function tone(dst,f,t,dur,vol,type='sine',slide=0){
+  const o=AC.createOscillator(), g=AC.createGain();
+  o.type=type; o.frequency.setValueAtTime(f,t); if(slide) o.frequency.exponentialRampToValueAtTime(slide,t+dur);
+  g.gain.setValueAtTime(0,t); g.gain.linearRampToValueAtTime(vol,t+.008); g.gain.exponentialRampToValueAtTime(.0008,t+dur);
+  o.connect(g); g.connect(dst); o.start(t); o.stop(t+dur+.05);
+}
+function noise(dst,t,dur,vol,freq=3000,type='bandpass',sweep=0){
+  const n=AC.createBufferSource(), f=AC.createBiquadFilter(), g=AC.createGain(); n.buffer=noiseBuf;
+  f.type=type; f.frequency.setValueAtTime(freq,t); if(sweep) f.frequency.exponentialRampToValueAtTime(sweep,t+dur);
+  g.gain.setValueAtTime(vol,t); g.gain.exponentialRampToValueAtTime(.0008,t+dur);
+  n.connect(f); f.connect(g); g.connect(dst); n.start(t); n.stop(t+dur+.02);
+}
+/* 背景音樂：輕快的木琴小曲（C 大調） */
+const BPM=104, ST=60/BPM/2, LOOP=64;
+const MEL={0:72,2:76,4:79,6:76, 8:76,10:72,12:69,14:72, 16:77,18:76,20:74,22:72, 24:74,25:76,26:74,28:71,30:67,
+           32:72,34:76,36:79,38:84, 40:81,42:79,44:76,46:72, 48:77,50:81,52:79,54:74, 56:76,58:74,60:72};
+const BASS=[48,45,41,43,48,45,41,48], CHORD=[[64,67],[64,69],[65,69],[62,67],[64,67],[64,69],[65,69],[64,67]];
+function marimba(m,t,dur,vol){ tone(musG,mf(m),t,dur,vol,'triangle'); tone(musG,mf(m)*4,t,dur*.18,vol*.25,'sine'); }
+function musicStep(i,t){
+  const k=i%LOOP, bar=k>>3, b=k&7;
+  if(b===0||b===4){ let r=BASS[bar]; if(bar===6&&b===4) r=43; tone(musG,mf(r),t,ST*1.8,.3,'sine'); }
+  if(b===2||b===6) CHORD[bar].forEach(m=>tone(musG,mf(m),t,ST*.9,.05,'sine'));
+  if(b%2===1) noise(musG,t,.03,.03,7000,'highpass');
+  const m=MEL[k]; if(m!=null) marimba(m,t,ST*2.6,.16);
+}
+function bgmStart(){
+  if(!AC||musTimer) return;
+  musStep=0; musNext=AC.currentTime+.1;
+  musTimer=setInterval(()=>{ if(!AC||AC.state!=='running') return; if(musNext<AC.currentTime) musNext=AC.currentTime+.05; while(musNext<AC.currentTime+.2){ musicStep(musStep++,musNext); musNext+=ST; } if(musNext<AC.currentTime) musNext=AC.currentTime+.05; },40);
+}
+function musicDuck(v,back){ if(!AC||!SND.music) return; const t=AC.currentTime; musG.gain.cancelScheduledValues(t); musG.gain.setValueAtTime(musG.gain.value,t); musG.gain.linearRampToValueAtTime(.42*v,t+.15); if(back) musG.gain.linearRampToValueAtTime(.42,t+back); }
+function applySnd(){
+  if(!AC) return; const t=AC.currentTime;
+  musG.gain.cancelScheduledValues(t); musG.gain.setValueAtTime(SND.music?.42:0,t);
+  sfxG.gain.setValueAtTime(SND.sfx?.9:0,t);
+  updateSndBtn();
+}
+const SFX=new Proxy({
+  tap(t){ tone(sfxG,880,t,.08,.12,'sine',660); },
+  unscrew(t){ for(let i=0;i<4;i++) noise(sfxG,t+i*.045,.03,.22,3200+i*300); tone(sfxG,420,t,.22,.07,'triangle',900); },
+  clink(t){ tone(sfxG,1568,t,.25,.12,'sine'); tone(sfxG,2349,t+.01,.2,.06,'sine'); tone(sfxG,784,t,.12,.08,'triangle'); },
+  tock(t){ tone(sfxG,520,t,.12,.16,'triangle',420); noise(sfxG,t,.04,.08,1800); },
+  blocked(t){ tone(sfxG,150,t,.16,.2,'square',110); tone(sfxG,220,t+.07,.12,.08,'triangle',160); },
+  swing(t){ tone(sfxG,240,t,.45,.06,'triangle',170); noise(sfxG,t,.35,.05,900,'bandpass',500); },
+  drop(t){ noise(sfxG,t,.45,.16,1400,'lowpass',250); tone(sfxG,300,t,.4,.06,'sine',120); },
+  boxDone(t){ [76,79,84].forEach((m,i)=>tone(sfxG,mf(m),t+i*.07,.3,.1,'triangle')); tone(sfxG,mf(96),t+.21,.4,.04,'sine'); },
+  boxOut(t){ noise(sfxG,t,.25,.08,800,'bandpass',3000); },
+  boxIn(t){ tone(sfxG,500,t,.12,.12,'sine',900); },
+  warn(t){ tone(sfxG,660,t,.1,.08,'square'); tone(sfxG,660,t+.14,.1,.08,'square'); },
+  win(t){ musicDuck(.15,3); [72,76,79,84].forEach((m,i)=>{ tone(sfxG,mf(m),t+i*.12,.35,.12,'triangle'); tone(sfxG,mf(m+12),t+i*.12,.3,.05,'sine'); });
+    [72,76,79,84].forEach(m=>tone(sfxG,mf(m),t+.55,1.2,.06,'triangle')); [96,100,103].forEach((m,i)=>tone(sfxG,mf(m),t+.7+i*.08,.4,.04,'sine')); },
+  fail(t){ musicDuck(.15,3); [67,64,60].forEach((m,i)=>tone(sfxG,mf(m),t+i*.22,.4,.12,'triangle')); tone(sfxG,mf(55),t+.66,.8,.1,'triangle',mf(53)); }
+},{get:(o,k)=>()=>{ try{ ac(); if(AC&&SND.sfx&&AC.state==='running') o[k](AC.currentTime+.01); }catch(e){} }});
+function spkIcon(on){ return `<svg viewBox="0 0 24 24"><path d="M4 9 H8 L13 5 V19 L8 15 H4Z" fill="#d9735a"/>${on?'<path d="M16 9 Q18.5 12 16 15 M18.5 6.5 Q23 12 18.5 17.5" fill="none" stroke="#d9735a" stroke-width="2" stroke-linecap="round"/>':'<path d="M16.5 9.5 L21.5 14.5 M21.5 9.5 L16.5 14.5" stroke="#d9735a" stroke-width="2" stroke-linecap="round"/>'}</svg>`; }
+function updateSndBtn(){ document.querySelectorAll('.sndbtn').forEach(b=>b.innerHTML=spkIcon(SND.music||SND.sfx)); $('sndMusic').textContent=SND.music?'開':'關'; $('sndMusic').className='btn small '+(SND.music?'':'ghost'); $('sndSfx').textContent=SND.sfx?'開':'關'; $('sndSfx').className='btn small '+(SND.sfx?'':'ghost'); }
+
 /* ---------- 遊戲板配置（viewBox 340 x 512，地獄模式底板加高到 460，整體 632） ---------- */
 function boardH(){ return MODE==='hell'?460:340; }
 function stageH(){ return 166+boardH()+6; }
@@ -705,7 +806,7 @@ async function tapScrew(i){
   if(busy||solved||over||st.removed[i]) return;
   const el=$('s'+i);
   if(!isFree(i)){
-    setTip('被上面的木板壓住了，轉不動','bad');
+    setTip('被上面的木板壓住了，轉不動','bad'); SFX.blocked();
     const sh=el.querySelector('.sh');
     tween(320,p=>sh.setAttribute('transform',`rotate(${Math.sin(p*Math.PI*4)*14*(1-p)})`));
     return;
@@ -713,6 +814,7 @@ async function tapScrew(i){
   busy=true;
   const my=token;
   const res = MODE==='easy' ? stepEasy(i) : stepHard(i);   // 規則立刻算好
+  SFX.unscrew();
   const sc=L.screws[i];
   const {fl,from}=await unscrewAnim(i); if(my!==token) return;
   const flight=flyTo(fl,from,res.to,300,40);
@@ -744,7 +846,7 @@ function stepEasy(i){
       if(vis.done<nBoxes()) await boxInFrom(0);
     });
   }else if(st.tray.length>=TRAY) lost=true;
-  return {to, lost, after, land:()=>{ vis.tray.push(c); renderTray(); }};
+  return {to, lost, after, land:()=>{ vis.tray.push(c); renderTray(); SFX.tock(); }};
 }
 // 困難/地獄：進指定顏色的工具箱，沒有就進暫存盤
 function stepHard(i){
@@ -754,10 +856,10 @@ function stepHard(i){
   let to, land, lost=false;
   if(slot>=0){
     to=socketPos(slot,st.active[slot].f); st.active[slot].f++;
-    land=()=>{ vis.box[slot].f++; renderBox(slot); };
+    land=()=>{ vis.box[slot].f++; renderBox(slot); SFX.clink(); };
   }else{
     st.tray.push(c); to=trayPos(st.tray.length-1);
-    land=()=>{ vis.tray.push(c); renderTray(); };
+    land=()=>{ vis.tray.push(c); renderTray(); SFX.tock(); };
     if(st.tray.length>=TRAY) lost=true;
   }
   const after=lost?[]:settleWithAnim();
@@ -816,14 +918,14 @@ function win(){
     $('winText').textContent = last ? `${MODE_NAME[MODE]}全部完成了，你是螺絲${CERT[MODE][2]}！` : '螺絲都收進工具箱裡了';
     $('winNext').style.display=last?'none':'';
     $('winCert').style.display=(last&&cleared>=TOTAL)?'':'none';
-    $('winModal').classList.add('on');
+    $('winModal').classList.add('on'); SFX.win();
   });
 }
 function fail(){
   const my=token;
   setTip('暫存盤滿了','bad');
   $('failText').textContent = MODE==='easy' ? '暫存盤放滿 5 個還湊不成 3 個，再試一次吧' : '暫存盤放滿了，再試一次吧';
-  enqueue(()=>sleep(450)).then(()=>{ if(my===token&&over) $('failModal').classList.add('on'); });
+  enqueue(()=>sleep(450)).then(()=>{ if(my===token&&over){ $('failModal').classList.add('on'); SFX.fail(); } });
 }
 
 /* ---------- 地圖 ---------- */
@@ -987,8 +1089,8 @@ function buildMap(){
 $('mapScroll').addEventListener('scroll',()=>{ if(!mapRAF) mapRAF=requestAnimationFrame(updateChunks); },{passive:true});
 $('mapWorld').addEventListener('click',e=>{
   const n=e.target.closest('.node'); if(!n) return;
-  if(n.classList.contains('lock')){ n.classList.remove('nudge'); void n.getBBox(); n.classList.add('nudge'); return; }
-  startLevel(+n.dataset.lv);
+  if(n.classList.contains('lock')){ n.classList.remove('nudge'); void n.getBBox(); n.classList.add('nudge'); SFX.blocked(); return; }
+  SFX.tap(); startLevel(+n.dataset.lv);
 });
 $('goNow').onclick=()=>scrollToNow(true);
 
@@ -1111,9 +1213,9 @@ document.addEventListener('keydown',e=>{ if((e.ctrlKey||e.metaKey)&&['+','-','='
 /* ---------- 畫面切換 ---------- */
 function show(id){ document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('on',s.id===id)); fitScreen(); }
 function goTitle(){ token++; updateTitle(); show('sTitle'); }
-$('goEasy').onclick=()=>{ setMode('easy'); buildMap(); };
-$('goHard').onclick=()=>{ setMode('hard'); buildMap(); };
-$('goHell').onclick=()=>{ setMode('hell'); buildMap(); };
+$('goEasy').onclick=()=>{ ac(); unlockAudio(); bgmStart(); setMode('easy'); buildMap(); };
+$('goHard').onclick=()=>{ ac(); unlockAudio(); bgmStart(); setMode('hard'); buildMap(); };
+$('goHell').onclick=()=>{ ac(); unlockAudio(); bgmStart(); setMode('hell'); buildMap(); };
 $('mapHome').onclick=goTitle;
 $('mapCert').onclick=showCert;
 $('certMap').onclick=buildMap;
@@ -1127,6 +1229,17 @@ $('winCert').onclick=()=>{ $('winModal').classList.remove('on'); showCert(); };
 $('failMap').onclick=buildMap;
 $('failRetry').onclick=()=>startLevel(cur);
 
+/* 聲音按鈕與面板；瀏覽器要先碰一下螢幕才能出聲 */
+document.querySelectorAll('.sndbtn').forEach(b=>b.onclick=()=>{ ac(); bgmStart(); updateSndBtn(); $('sndModal').classList.add('on'); });
+$('sndClose').onclick=()=>$('sndModal').classList.remove('on');
+$('sndModal').addEventListener('click',e=>{ if(!e.target.closest('.panel')) $('sndModal').classList.remove('on'); });
+$('sndMusic').onclick=()=>{ SND.music=!SND.music; saveSnd(); ac(); applySnd(); bgmStart(); };
+$('sndSfx').onclick=()=>{ SND.sfx=!SND.sfx; saveSnd(); ac(); applySnd(); };
+document.addEventListener('pointerdown',e=>{ ac(); bgmStart(); if(e.target.closest&&e.target.closest('button')) SFX.tap(); },true);
+['touchend','click','keydown'].forEach(ev=>document.addEventListener(ev,()=>{ ac(); unlockAudio(); bgmStart(); },true));
+document.addEventListener('visibilitychange',()=>{ if(!AC) return; if(document.hidden) AC.suspend().catch(()=>{}); else AC.resume().catch(()=>{}); });
+(function tryAuto(){ try{ ac(); if(AC){ AC.resume().then(()=>{ if(AC.state==='running') bgmStart(); }).catch(()=>{}); } }catch(e){} })();
+updateSndBtn();
 $('heroArt').innerHTML=heroArt();
 $('winArt').innerHTML=winArt();
 $('failArt').innerHTML=failArt();
